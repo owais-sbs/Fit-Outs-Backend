@@ -9,7 +9,7 @@ On push to **`main`** (excluding `**.md` and `docs/**`) or **workflow_dispatch**
 
 1. Build root `Dockerfile` (Maven / Temurin 21; runtime stage uses JDK image as in repo).
 2. Push `905694824089.dkr.ecr.ap-south-2.amazonaws.com/onepath:fitouts-backend-<sha7>`.
-3. SSM: `sudo /opt/onepath/apps/deploy.sh fitouts fitouts-backend-<sha7>`.
+3. SSH on Hostinger VPS: `/opt/onepath/apps/deploy.sh fitouts fitouts-backend-<sha7>`.
 4. Only **`fitouts`** service restarts.
 
 Concurrency: `deploy-fitouts`.
@@ -18,11 +18,13 @@ Concurrency: `deploy-fitouts`.
 
 `fitouts-backend-` + 7-character SHA.
 
-## GitHub secret
+## GitHub secrets
 
 `AWS_ROLE_ARN` with trust for `repo:owais-sbs/Fit-Outs-Backend:ref:refs/heads/main`.
 
-## EC2 mapping
+Also `VPS_HOST`, `VPS_SSH_USER`, `VPS_SSH_KEY`.
+
+## VPS mapping
 
 | Item | Value |
 |---|---|

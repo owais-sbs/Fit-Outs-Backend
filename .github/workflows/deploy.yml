@@ -20,7 +20,6 @@ env:
   AWS_REGION: ap-south-2
   ECR_REGISTRY: 905694824089.dkr.ecr.ap-south-2.amazonaws.com
   ECR_REPOSITORY: onepath
-  EC2_INSTANCE_ID: i-06323c523a85feaa9
   COMPOSE_SERVICE: fitouts
   IMAGE_NAME_PREFIX: fitouts-backend
   DEPLOY_SCRIPT: /opt/onepath/apps/deploy.sh
@@ -57,44 +56,27 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Deploy on EC2 via SSM
-        env:
-          SSM_TIMEOUT_SECONDS: 900
+      - name: Prepare ECR credentials for VPS
         run: |
-          set -euo pipefail
-          CMD="sudo ${DEPLOY_SCRIPT} ${COMPOSE_SERVICE} ${IMAGE_TAG}"
-          echo "SSM command: ${CMD}"
-          COMMAND_ID=$(aws ssm send-command \
-            --instance-ids "${EC2_INSTANCE_ID}" \
-            --document-name "AWS-RunShellScript" \
-            --comment "GitHub Actions deploy ${COMPOSE_SERVICE} ${IMAGE_TAG}" \
-            --parameters "$(jq -n --arg cmd "$CMD" '{commands: [$cmd]}')" \
-            --query 'Command.CommandId' \
-            --output text)
+          echo "ECR_PASSWORD=$(aws ecr get-login-password --region "${AWS_REGION}")" >> "$GITHUB_ENV"
 
-          echo "CommandId=${COMMAND_ID}"
-          deadline=$((SECONDS + SSM_TIMEOUT_SECONDS))
-          STATUS="Pending"
-          while [[ "$STATUS" == "Pending" || "$STATUS" == "InProgress" || "$STATUS" == "Delayed" ]]; do
-            if (( SECONDS > deadline )); then
-              echo "SSM command timed out after ${SSM_TIMEOUT_SECONDS}s"
-              exit 1
-            fi
-            sleep 10
-            INVOCATION=$(aws ssm get-command-invocation \
-              --command-id "${COMMAND_ID}" \
-              --instance-id "${EC2_INSTANCE_ID}" \
-              --output json)
-            STATUS=$(echo "${INVOCATION}" | jq -r '.Status')
-            echo "SSM status: ${STATUS}"
-          done
-
-          echo "----- stdout -----"
-          echo "${INVOCATION}" | jq -r '.StandardOutputContent'
-          echo "----- stderr -----"
-          echo "${INVOCATION}" | jq -r '.StandardErrorContent' >&2
-
-          if [[ "${STATUS}" != "Success" ]]; then
-            echo "Deployment failed (SSM status: ${STATUS})"
-            exit 1
-          fi
+      - name: Deploy on Hostinger VPS via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          ECR_PASSWORD: ${{ env.ECR_PASSWORD }}
+          ECR_REGISTRY: ${{ env.ECR_REGISTRY }}
+          COMPOSE_SERVICE: ${{ env.COMPOSE_SERVICE }}
+          IMAGE_TAG: ${{ env.IMAGE_TAG }}
+          DEPLOY_SCRIPT: ${{ env.DEPLOY_SCRIPT }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_SSH_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: 22
+          command_timeout: 15m
+          envs: ECR_PASSWORD,ECR_REGISTRY,COMPOSE_SERVICE,IMAGE_TAG,DEPLOY_SCRIPT
+          script: |
+            set -euo pipefail
+            export ECR_PASSWORD
+            echo "Deploying ${COMPOSE_SERVICE} -> ${IMAGE_TAG}"
+            "${DEPLOY_SCRIPT}" "${COMPOSE_SERVICE}" "${IMAGE_TAG}"
