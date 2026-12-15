@@ -73,6 +73,7 @@ jobs:
           username: ${{ secrets.VPS_SSH_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: 22
+          timeout: 120s
           command_timeout: 15m
           envs: ECR_PASSWORD,ECR_REGISTRY,COMPOSE_SERVICE,IMAGE_TAG,DEPLOY_SCRIPT
           script: |
